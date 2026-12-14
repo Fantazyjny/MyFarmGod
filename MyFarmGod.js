@@ -251,48 +251,56 @@ window.FarmGod.Library = (function () {
     return new Date(year, month - 1, day, hour, min, sec).getTime();
   };
 
-  const timestampFromString = function (timestr) {
+ const timestampFromString = function (timestr) {
     let d = $('#serverDate')
       .text()
+      .trim()
       .split('/')
       .map((x) => +x);
-    let todayPattern = new RegExp(
-      window.lang['aea2b0aa9ae1534226518faaefffdaad'].replace(
-        '%s',
-        '([\d+|:]+)'
-      )
-    ).exec(timestr);
-    let tomorrowPattern = new RegExp(
-      window.lang['57d28d1b211fddbb7a499ead5bf23079'].replace(
-        '%s',
-        '([\d+|:]+)'
-      )
-    ).exec(timestr);
-    let laterDatePattern = new RegExp(
-      window.lang['0cb274c906d622fa8ce524bcfbb7552d']
-        .replace('%1', '([\d+|\.]+)')
-        .replace('%2', '([\d+|:]+)')
-    ).exec(timestr);
+    let cleanText = (timestr || '').trim();
+
+    let todayTpl = (window.lang['aea2b0aa9ae1534226518faaefffdaad'] || 'dzisiaj o %s')
+      .replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')
+      .replace('%s', '([\\d:.]+)');
+    let tomorrowTpl = (window.lang['57d28d1b211fddbb7a499ead5bf23079'] || 'jutro o %s')
+      .replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')
+      .replace('%s', '([\\d:.]+)');
+    let laterTpl = (window.lang['0cb274c906d622fa8ce524bcfbb7552d'] || 'dnia %1 o %2')
+      .replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')
+      .replace('%1', '([\\d.]+)')
+      .replace('%2', '([\\d:.]+)');
+
+    let todayPattern = new RegExp(todayTpl, 'i').exec(cleanText);
+    let tomorrowPattern = new RegExp(tomorrowTpl, 'i').exec(cleanText);
+    let laterDatePattern = new RegExp(laterTpl, 'i').exec(cleanText);
     let t, date;
 
+    const parseTimeParts = (timeStr) => {
+      // Obsługuje np. "21:28:50:490" -> godziny, minuty, sekundy, milisekundy
+      let parts = timeStr.split(/[:.]/).map((x) => parseInt(x, 10) || 0);
+      return {
+        h: parts[0] || 0,
+        m: parts[1] || 0,
+        s: parts[2] || 0,
+        ms: parts[3] || 0,
+      };
+    };
+
     if (todayPattern !== null) {
-      t = todayPattern[1].split(':');
-      date = new Date(d[2], d[1] - 1, d[0], t[0], t[1], t[2], t[3] || 0);
+      t = parseTimeParts(todayPattern[1]);
+      date = new Date(d[2], d[1] - 1, d[0], t.h, t.m, t.s, t.ms);
     } else if (tomorrowPattern !== null) {
-      t = tomorrowPattern[1].split(':');
-      date = new Date(
-        d[2],
-        d[1] - 1,
-        d[0] + 1,
-        t[0],
-        t[1],
-        t[2],
-        t[3] || 0
-      );
+      t = parseTimeParts(tomorrowPattern[1]);
+      date = new Date(d[2], d[1] - 1, d[0] + 1, t.h, t.m, t.s, t.ms);
+    } else if (laterDatePattern !== null) {
+      let dateParts = laterDatePattern[1].split('.').filter(Boolean).map((x) => +x);
+      let day = dateParts[0] || d[0];
+      let month = dateParts[1] || d[1];
+      let year = dateParts[2] || d[2];
+      t = parseTimeParts(laterDatePattern[2]);
+      date = new Date(year, month - 1, day, t.h, t.m, t.s, t.ms);
     } else {
-      d = (laterDatePattern[1] + d[2]).split('.').map((x) => +x);
-      t = laterDatePattern[2].split(':');
-      date = new Date(d[2], d[1] - 1, d[0], t[0], t[1], t[2], t[3] || 0);
+      return Date.now();
     }
 
     return date.getTime();
